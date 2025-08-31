@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Online Cube 1v1</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+</head>
+<body>
+    <h1>Online Cube 1v1 Demo</h1>
+    <button id="joinBtn">Maça Gir</button>
+    <div id="status"></div>
+    <div id="scrambleDiv" style="display:none;">
+        <h2>Scramble:</h2>
+        <p id="scramble"></p>
+        <input type="number" id="timeInput" placeholder="Süren (sn)">
+        <button id="submitTime">Süreyi Gönder</button>
+    </div>
+    <div id="resultDiv" style="display:none;"></div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDtCfHCYPeLek9HyXo_c4fwgWo54xBf6tA",
+            authDomain: "v1cube.firebaseapp.com",
+            databaseURL: "https://v1cube-default-rtdb.firebaseio.com/",
+            projectId: "v1cube",
+            storageBucket: "v1cube.firebasestorage.app",
+            messagingSenderId: "966629127875",
+            appId: "1:966629127875:web:2aad4418eb36b08c019476"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let matchId = null;
+        let playerId = Math.random().toString(36).substring(2, 10);
+
+        document.getElementById('joinBtn').onclick = function() {
+            document.getElementById('status').innerText = "Rakip aranıyor...";
+
+            const waitingRef = db.ref('waiting');
+            waitingRef.transaction(waiting => {
+                if(waiting) {
+                    // Rakip bulundu
+                    matchId = waiting;
+                    db.ref('matches/' + matchId + '/player2').set(playerId);
+                    waiting = null;
+                } else {
+                    // Bekle
+                    matchId = Math.random().toString(36).substring(2, 10);
+                    db.ref('matches/' + matchId + '/player1').set(playerId);
+                    waiting = matchId;
+                }
+                return waiting;
+            }, (err, committed, snapshot) => {
+                if(err) {
+                    console.log('Transaction error:', err);
+                } else {
+                    // Match data değişikliklerini dinle
+                    db.ref('matches/' + matchId).on('value', snap => {
+                        const data = snap.val();
+                        if(data && data.player1 && data.player2) startMatch();
+                    });
+                }
+            });
+        };
+
+        function startMatch() {
+            document.getElementById('status').innerText = "Rakip bulundu! Scramble hazır.";
+            document.getElementById('scrambleDiv').style.display = "block";
+
+            const moves = ['R','R\'','R2','L','L\'','L2','U','U\'','U2','D','D\'','D2','F','F\'','F2','B','B\'','B2'];
+            const scramble = Array.from({length:20},()=>moves[Math.floor(Math.random()*moves.length)]).join(' ');
+            document.getElementById('scramble').innerText = scramble;
+
+            db.ref('matches/' + matchId + '/scramble').set(scramble);
+
+            document.getElementById('submitTime').onclick = function() {
+                const time = parseFloat(document.getElementById('timeInput').value);
+                db.ref('matches/' + matchId + '/times/' + playerId).set(time);
+
+                db.ref('matches/' + matchId + '/times').on('value', snap => {
+                    const times = snap.val();
+                    if(times && Object.keys(times).length === 2) {
+                        const ids = Object.keys(times);
+                        const winner = times[ids[0]] < times[ids[1]] ? ids[0] : ids[1];
+                        document.getElementById('resultDiv').style.display = "block";
+                        document.getElementById('resultDiv').innerText = 
+                            (winner === playerId ? "Kazandın! 🎉" : "Rakip kazandı 😎") +
+                            `\nSen: ${times[playerId]} sn, Rakip: ${times[ids.find(id=>id!==playerId)]} sn`;
+                    }
+                });
+            };
+        }
+    </script>
+</body>
+</html>
